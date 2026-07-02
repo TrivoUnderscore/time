@@ -1,4 +1,4 @@
-package net.trivo.time;
+package net.trivo.time.main;
 
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;

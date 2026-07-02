@@ -1,4 +1,4 @@
-package net.trivo.time;
+package net.trivo.time.side;
 
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;

@@ -1,4 +1,4 @@
-package net.trivo.time;
+package net.trivo.time.side;
 
 import java.time.Duration;
 
