@@ -8,16 +8,11 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.trivo.time.main.events.ClientEvents;
 import net.trivo.time.main.TimeSyncPayload;
 import net.trivo.time.side.TimeGameRules;
-import org.slf4j.Logger;
-import com.mojang.logging.LogUtils;
-
-import java.util.UUID;
 
 @Mod(TimeMod.MODID)
 public class TimeMod {
 
     public static final String MODID = "time";
-    public static final Logger LOGGER = LogUtils.getLogger();
 
     public TimeMod(IEventBus modEventBus, ModContainer modContainer) {
         modEventBus.addListener(this::commonSetup);
@@ -31,20 +26,16 @@ public class TimeMod {
                 .playToClient(
                         TimeSyncPayload.TYPE,
                         TimeSyncPayload.STREAM_CODEC,
-                        (payload, context) -> {
-                            context.enqueueWork(() -> {
-                                net.minecraft.client.multiplayer.ClientLevel level = net.minecraft.client.Minecraft.getInstance().level;
-                                if (level != null) {
-                                    net.minecraft.world.entity.player.Player player = level.getPlayerByUUID(payload.playerUuid());
-                                    if (player != null) {
-                                        // Use standard string keys safely
-                                        String username = player.getGameProfile().name();
-                                        ClientEvents.CLIENT_SECONDS.put(username, payload.secondsLeft());
-                                        ClientEvents.CLIENT_AFK.put(username, payload.isAfk());
-                                    }
+                        (payload, context) -> context.enqueueWork(() -> {
+                            net.minecraft.client.multiplayer.ClientLevel level = net.minecraft.client.Minecraft.getInstance().level;
+                            if (level != null) {
+                                net.minecraft.world.entity.player.Player player = level.getPlayerByUUID(payload.playerUuid());
+                                if (player != null) {
+                                    String username = player.getGameProfile().name();
+                                    ClientEvents.CLIENT_SECONDS.put(username, payload.secondsLeft());
                                 }
-                            });
-                        }
+                            }
+                        })
                 );
     }
 
