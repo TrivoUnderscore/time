@@ -161,7 +161,7 @@ public class ServerEvents {
             data.setLiveTicks(uuid, startingSeconds * 20L);
         } else {
             long savedTicks = data.getPlaytime(uuid) * 20L;
-            long lastSeenInterval = TimeSavedData.getCurrentIntervalStart(server, data.getLastSeen(uuid));
+            long lastSeenInterval = data.getLastSeen(uuid);
 
             if (currentInterval > lastSeenInterval) {
                 long missedPeriods = (currentInterval - lastSeenInterval) / intervalSecs;
