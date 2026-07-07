@@ -47,7 +47,7 @@ public class ClientEvents {
                 : playerState.boundingBoxHeight + 0.25;
 
         poseStack.translate(0.0, yOffset, 0.0);
-        poseStack.mulPose(mc.gameRenderer.mainCamera().rotation());
+        poseStack.mulPose(mc.gameRenderer.getMainCamera().rotation());
         poseStack.scale(NAMETAG_SCALE, -NAMETAG_SCALE, NAMETAG_SCALE);
 
         event.getSubmitNodeCollector().submitText(

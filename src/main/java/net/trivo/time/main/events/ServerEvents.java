@@ -11,6 +11,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerXpEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.trivo.time.main.TimeSavedData;
@@ -32,6 +33,12 @@ public class ServerEvents {
 
     private static int lastCachedInterval = -1;
     private static int lastCachedOffset = -1;
+
+    @SubscribeEvent
+    public static void onServerStart(ServerStartingEvent event) {
+        lastCachedInterval = -1;
+        lastCachedOffset = -1;
+    }
 
     @SubscribeEvent
     public static void onXpChange(PlayerXpEvent.XpChange event) {
@@ -62,6 +69,7 @@ public class ServerEvents {
             lastCachedInterval = intervalHours;
             lastCachedOffset = offsetHours;
             data.setLastGlobalIntervalAwarded(currentIntervalStart);
+            data.setWorldStartInterval(currentIntervalStart);
             long targetNext = currentIntervalStart + intervalSecs;
             while (targetNext <= now) {
                 targetNext += intervalSecs;
@@ -96,23 +104,19 @@ public class ServerEvents {
             long secondsLeft = ticks / 20;
 
             int cooldown = XP_DISPLAY_COOLDOWN.getOrDefault(uuid, 0);
-
-            // Check if the player is currently crouching/shifting
             boolean isShifting = player.isCrouching();
 
-            if (isShifting || cooldown > 0) {
-                if (cooldown > 0 && !isShifting) {
-                    XP_DISPLAY_COOLDOWN.put(uuid, cooldown - 1);
-                }
+            if (cooldown > 0) {
+                XP_DISPLAY_COOLDOWN.put(uuid, cooldown - 1);
+            }
 
-                // Send the actual genuine vanilla XP stats when shifting or under cooldown
+            if (isShifting || cooldown > 0) {
                 player.connection.send(new ClientboundSetExperiencePacket(
                         player.experienceProgress,
                         player.totalExperience,
                         player.experienceLevel
                 ));
             } else {
-                // Default: display playtime metrics on the client HUD
                 long hours = secondsLeft / 3600;
                 long minutes = (secondsLeft % 3600) / 60;
                 long seconds = secondsLeft % 60;
@@ -155,17 +159,49 @@ public class ServerEvents {
         long currentInterval = TimeSavedData.getCurrentIntervalStart(server, now);
 
         if (!data.hasPlayerRecord(uuid)) {
-            long startingSeconds = hoursToGive * 3600L;
+            long baselineInterval = data.getWorldStartInterval();
+            if (baselineInterval == -1) {
+                baselineInterval = currentInterval;
+            }
+
+            long missedPeriods = 0;
+            if (currentInterval > baselineInterval && intervalSecs > 0) {
+                missedPeriods = (currentInterval - baselineInterval) / intervalSecs;
+            }
+
+            long startingSeconds = (hoursToGive * 3600L) + (missedPeriods * hoursToGive * 3600L);
+
             data.setPlaytime(uuid, startingSeconds);
             data.setLastSeen(uuid, currentInterval);
             data.setLiveTicks(uuid, startingSeconds * 20L);
+
+            player.sendSystemMessage(Component.literal("Welcome! You received a baseline of ")
+                    .append(Component.literal(hoursToGive + "h").withStyle(ChatFormatting.GREEN))
+                    .append(" plus ")
+                    .append(Component.literal(missedPeriods + " missed interval(s)").withStyle(ChatFormatting.GOLD))
+                    .append(" " + (missedPeriods * hoursToGive) + "h for a total starting balance of ")
+                    .append(Component.literal((startingSeconds / 3600) + "h").withStyle(ChatFormatting.AQUA))
+                    .append("."));
         } else {
             long savedTicks = data.getPlaytime(uuid) * 20L;
             long lastSeenInterval = data.getLastSeen(uuid);
 
             if (currentInterval > lastSeenInterval) {
-                long missedPeriods = (currentInterval - lastSeenInterval) / intervalSecs;
-                savedTicks += (missedPeriods * hoursToGive * 3600L * 20L);
+                // Buffer protects against precision truncation if they join exactly on the border
+                long timePassed = currentInterval - lastSeenInterval;
+                long missedPeriods = (timePassed + 30L) / intervalSecs;
+
+                if (missedPeriods > 0) {
+                    long timeToGive = missedPeriods * hoursToGive;
+                    savedTicks += (timeToGive * 3600L * 20L);
+
+                    // Message for returning players
+                    player.sendSystemMessage(Component.literal("Welcome back! You missed ")
+                            .append(Component.literal(missedPeriods + " reward interval(s)").withStyle(ChatFormatting.GOLD))
+                            .append(" while offline. We have added ")
+                            .append(Component.literal(timeToGive + "h").withStyle(ChatFormatting.GREEN))
+                            .append(" to your playtime balance."));
+                }
             }
 
             data.setLastSeen(uuid, currentInterval);
@@ -206,7 +242,7 @@ public class ServerEvents {
                     victim.sendSystemMessage(Component.literal("Your timeline was harvested by your attacker."));
 
                     net.minecraft.server.level.ServerLevel serverLevel = victim.level();
-                    net.minecraft.world.entity.LightningBolt lightning = net.minecraft.world.entity.EntityTypes.LIGHTNING_BOLT.create(serverLevel, EntitySpawnReason.TRIGGERED);
+                    net.minecraft.world.entity.LightningBolt lightning = net.minecraft.world.entity.EntityType.LIGHTNING_BOLT.create(serverLevel, EntitySpawnReason.TRIGGERED);
 
                     if (lightning != null) {
                         lightning.setPos(victim.getX(), victim.getY(), victim.getZ());
